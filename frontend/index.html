@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Tomato Live | Delivery Dashboard</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div class="app">
+  <aside class="sidebar">
+    <div class="brand">🍅 Tomato<span>Live</span></div>
+    <p class="menu-label">WORKSPACE</p>
+
+    <button class="nav active" data-page="dashboard">▦ Dashboard</button>
+    <button class="nav" data-page="orders">🛍 Orders</button>
+    <button class="nav" data-page="tracking">📍 Live Tracking</button>
+    <button class="nav" data-page="riders">🛵 Rider Panel</button>
+    <button class="nav" data-page="support">🤖 AI Support</button>
+    <button class="nav" data-page="operations">📊 Operations</button>
+
+    <div class="sidebar-bottom">
+      <div id="userInfo">Not logged in</div>
+      <button class="logout" onclick="logout()">Log out</button>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <div>
+        <p class="small-text">DELIVERY MANAGEMENT</p>
+        <h2 id="pageTitle">Dashboard</h2>
+      </div>
+      <div class="profile">
+        <span class="online-dot"></span>
+        <span id="connectionText">Connecting...</span>
+      </div>
+    </header>
+
+    <section class="page" id="dashboard">
+      <div class="welcome">
+        <div>
+          <p class="small-text">WELCOME TO TOMATO LIVE</p>
+          <h1>Smart delivery.<br><span>Real-time tracking.</span></h1>
+          <p>Manage orders, riders and deliveries from one place.</p>
+        </div>
+        <div class="tomato-art">🍅</div>
+      </div>
+
+      <div class="stats">
+        <div class="stat-card">
+          <p>Total Orders</p><h2 id="orderCount">—</h2>
+          <span>Orders created in this session</span>
+        </div>
+        <div class="stat-card">
+          <p>Active User</p><h2 id="roleStat">Guest</h2>
+          <span>Current account role</span>
+        </div>
+        <div class="stat-card">
+          <p>Backend</p><h2 id="backendStat">Checking</h2>
+          <span>API connection status</span>
+        </div>
+      </div>
+
+      <div class="content-card">
+        <div class="section-heading">
+          <div><h3>Quick Actions</h3><p>Choose what you want to do.</p></div>
+        </div>
+        <div class="quick-actions">
+          <button onclick="showPage('orders')">＋ Create an order</button>
+          <button onclick="showPage('tracking')">📍 Track an order</button>
+          <button onclick="showPage('riders')">🛵 Rider offers</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="page hidden" id="orders">
+      <div class="two-column">
+        <div class="content-card">
+          <h3>Create New Order</h3>
+          <p class="muted">Create an order using your customer account.</p>
+          <form id="orderForm">
+            <label>Restaurant ID</label>
+            <input id="restaurantId" placeholder="Enter restaurant ID" required>
+            <label>Order Total</label>
+            <input id="orderTotal" type="number" min="1" step="0.01" placeholder="Amount" required>
+            <label>Drop-off Latitude (optional)</label>
+            <input id="dropLat" type="number" step="any" placeholder="e.g. 17.6868">
+            <label>Drop-off Longitude (optional)</label>
+            <input id="dropLng" type="number" step="any" placeholder="e.g. 83.2185">
+            <button class="primary" type="submit">Create Order</button>
+          </form>
+        </div>
+
+        <div class="content-card">
+          <h3>Find an Order</h3>
+          <p class="muted">Enter an order ID to see its current status.</p>
+          <form id="getOrderForm">
+            <label>Order ID</label>
+            <input id="lookupOrderId" placeholder="Enter order ID" required>
+            <button class="primary" type="submit">Get Order Details</button>
+          </form>
+          <div id="orderResult" class="result-box">Order details will appear here.</div>
+        </div>
+      </div>
+
+      <div class="content-card">
+        <h3>Update Order Status</h3>
+        <form id="statusForm">
+          <label>Order ID</label>
+          <input id="statusOrderId" placeholder="Enter order ID" required>
+          <label>New Status</label>
+          <select id="newStatus">
+            <option>ACCEPTED</option>
+            <option>READY</option>
+            <option>PICKED_UP</option>
+            <option>DELIVERED</option>
+            <option>CANCELLED</option>
+          </select>
+          <button class="primary" type="submit">Update Status</button>
+        </form>
+      </div>
+    </section>
+
+    <section class="page hidden" id="tracking">
+      <div class="content-card">
+        <h3>Live Order Tracking</h3>
+        <p class="muted">Track status, rider position and estimated delivery time.</p>
+        <form id="trackForm">
+          <label>Order ID</label>
+          <input id="trackOrderId" placeholder="Enter order ID" required>
+          <button class="primary" type="submit">Start Live Tracking</button>
+          <button class="secondary" type="button" onclick="stopTracking()">Stop Tracking</button>
+        </form>
+        <div id="trackingResult" class="result-box">Live updates will appear here.</div>
+      </div>
+    </section>
+
+    <section class="page hidden" id="riders">
+      <div class="two-column">
+        <div class="content-card">
+          <h3>Rider Offers</h3>
+          <form id="offersForm">
+            <label>Rider ID</label>
+            <input id="riderId" placeholder="Enter rider ID" required>
+            <button class="primary" type="submit">Load Offers</button>
+          </form>
+          <div id="offersResult" class="result-box">Your offers will appear here.</div>
+        </div>
+
+        <div class="content-card">
+          <h3>Update Rider Location</h3>
+          <p class="muted">Use your current location or enter coordinates.</p>
+          <form id="locationForm">
+            <label>Rider ID</label>
+            <input id="locationRiderId" placeholder="Enter rider ID" required>
+            <label>Latitude</label>
+            <input id="riderLat" type="number" step="any" placeholder="Latitude" required>
+            <label>Longitude</label>
+            <input id="riderLng" type="number" step="any" placeholder="Longitude" required>
+            <button class="secondary" type="button" onclick="getLocation()">Use My Location</button>
+            <button class="primary" type="submit">Update Location</button>
+          </form>
+        </div>
+      </div>
+    </section>
+
+    <section class="page hidden" id="support">
+      <div class="content-card support-card">
+        <div class="bot-icon">🤖</div>
+        <h3>Tomato AI Support</h3>
+        <p class="muted">Ask about your order status or delivery delays.</p>
+        <form id="supportForm">
+          <label>Order ID (optional)</label>
+          <input id="supportOrderId" placeholder="Enter order ID">
+          <label>Your Question</label>
+          <textarea id="supportQuestion" placeholder="Where is my order?" required></textarea>
+          <button class="primary" type="submit">Ask Tomato AI</button>
+        </form>
+        <div id="supportResult" class="result-box">Your answer will appear here.</div>
+      </div>
+    </section>
+
+    <section class="page hidden" id="operations">
+      <div class="content-card">
+        <h3>Delivery Delays</h3>
+        <p class="muted">Admin-only operations endpoint.</p>
+        <button class="primary" onclick="loadDelays()">Load Delay Report</button>
+        <div id="delaysResult" class="result-box">Operations report will appear here.</div>
+      </div>
+    </section>
+
+    <footer>© 2026 Tomato Live · Smart Order Dispatch & Tracking</footer>
+  </main>
+</div>
+
+<!-- Login modal -->
+<div class="modal" id="loginModal">
+  <div class="modal-card">
+    <div class="brand modal-brand">🍅 Tomato<span>Live</span></div>
+    <h2>Welcome back!</h2>
+    <p class="muted">Login to manage your delivery experience.</p>
+
+    <div class="auth-tabs">
+      <button id="loginTab" class="selected" onclick="setAuthMode('login')">Login</button>
+      <button id="registerTab" onclick="setAuthMode('register')">Register</button>
+    </div>
+
+    <form id="authForm">
+      <div id="roleField" class="hidden">
+        <label>Account Role</label>
+        <select id="authRole">
+          <option value="customer">Customer</option>
+          <option value="restaurant">Restaurant</option>
+          <option value="rider">Rider</option>
+        </select>
+      </div>
+      <label>Email</label>
+      <input id="authEmail" type="email" placeholder="you@example.com" required>
+      <label>Password</label>
+      <input id="authPassword" type="password" placeholder="Enter password" required>
+      <div id="riderCapacityField" class="hidden">
+        <label>Rider Capacity</label>
+        <input id="authCapacity" type="number" min="1" value="2">
+      </div>
+      <div id="authLocationField" class="hidden">
+        <label>Location (latitude, longitude)</label>
+        <input id="authLocation" placeholder="17.6868, 83.2185">
+      </div>
+      <button class="primary full" type="submit" id="authSubmit">Login</button>
+    </form>
+    <p id="authMessage" class="auth-message"></p>
+  </div>
+</div>
+
+<div id="toast" class="toast"></div>
+<script src="script.js"></script>
+</body>
+</html>
