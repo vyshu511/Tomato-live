@@ -1,90 +1,179 @@
 # Tomato Live
 
-Order dispatch and live tracking backend: FastAPI, PostgreSQL, Redis GEO, a dispatch worker and SSE.
-API docs: `/docs`. Design: [ARCHITECTURE.md](ARCHITECTURE.md).
+Tomato Live is an order dispatch and live tracking backend built using FastAPI, PostgreSQL, Redis GEO, asynchronous dispatch workers, and Server-Sent Events (SSE).
+
+**Live Backend:** https://tomato-live-drah.onrender.com  
+**API Documentation:** https://tomato-live-drah.onrender.com/docs  
+**Health Check:** https://tomato-live-drah.onrender.com/health  
+**GitHub Repository:** https://github.com/vyshu511/Tomato-live  
+**Architecture:** [ARCHITECTURE.md](ARCHITECTURE.md)
+
+## Features
+
+- JWT authentication with customer, restaurant, rider, and admin roles.
+- Order creation with idempotency support.
+- Order status validation and state transitions.
+- Redis GEO-based rider location tracking.
+- Nearest available rider dispatch.
+- Rider offer expiry and capacity handling.
+- Live order tracking using SSE.
+- Payment webhook signature verification and duplicate event handling.
+- AI support endpoint using order information.
+- Operations delay reporting.
 
 ## Setup
-Needs Python 3.12, PostgreSQL 14+ and Redis 6.2+.
 
-    pip install -r requirements.txt
-    cp .env.example .env          # fill in the values
-    set -a; . ./.env; set +a
-    uvicorn app.main:app --port 8000
+Requirements: Python 3.12, PostgreSQL 14+, and Redis 6.2+.
 
-With `RUN_WORKER=true` the worker runs inside the API. To run it separately, set it to `false`
-and run `python worker.py`.
+```bash
+pip install -r requirements.txt
+cp .env.example .env
+# Configure the environment variables
+set -a; . ./.env; set +a
+uvicorn app.main:app --port 8000
+```
 
-## Test logins
-Set `DEMO_PASSWORD` to create `customer@demo.test`, `restaurant@demo.test` and `rider@demo.test`.
-The admin comes from `ADMIN_EMAIL` / `ADMIN_PASSWORD`. Log in at `POST /api/auth/login`.
+With `RUN_WORKER=true`, the dispatch worker runs inside the API process. To run it separately, set it to `false` and execute:
 
-## API
-| Method and path | Role | Body |
-| --- | --- | --- |
-| POST /api/auth/register, /login | public | email, password (register also: role, location, capacity) |
-| POST /api/eval/actors | public, only if flag on | riders, restaurants, customers, near, rider_capacity |
-| POST /api/orders + `Idempotency-Key` | customer | restaurant_id, total (or items), dropoff (optional) |
-| POST /api/orders/{id}/status | by role | status |
-| GET /api/orders/{id}, /track (SSE) | parties to the order | |
-| POST /api/riders/{id}/location | that rider | lat, lng |
-| GET /api/riders/{id}/offers | that rider, admin | |
-| POST /api/riders/{id}/offers/{offerId}/accept | that rider | |
-| POST /api/payments/webhook | signed | see below |
-| POST /api/support/ask | customer, admin | question, order_id (optional) |
-| GET /api/ops/delays | admin | |
+```bash
+python worker.py
+```
 
-The problem statement does not define the order, location or support bodies; the shapes above are
-our choice. Errors are always `{"error": {"code", "message", "details"}}`.
+## Test Logins
 
-**Status rules.** PLACED → ACCEPTED (paid only) → READY → PICKED_UP → DELIVERED. The restaurant sets
-ACCEPTED and READY; the assigned rider sets PICKED_UP and DELIVERED. The customer can cancel while
-PLACED or ACCEPTED, the restaurant or admin until pickup. A cancelled paid order is flagged
-`refund_required` (no refund is actually sent).
+Set `DEMO_PASSWORD` in the deployment environment to create these demo accounts:
 
-**Webhook.** `X-Signature: t=<unix>,v1=<hex HMAC-SHA256(secret, "<t>.<raw body>")>`. Timestamps
-more than 300 s off are rejected. A repeated event id returns 200 with `"duplicate": true` and
-changes nothing; the same id with a different body returns 409.
+- customer@demo.test
+- restaurant@demo.test
+- rider@demo.test
 
-**SSE.** `GET /api/orders/{id}/track` with a Bearer header. Sends `update` events with status,
-rider_id, rider position and eta_minutes; closes after DELIVERED or CANCELLED.
+All three use the configured demo password.
 
-## Tests and simulator
-Tests **flush the Redis database** they use. Point them at throwaway instances.
+The admin account is configured using `ADMIN_EMAIL` and `ADMIN_PASSWORD`.
 
-    createdb tomato_test
-    TEST_DATABASE_URL=postgresql://... TEST_REDIS_URL=redis://localhost:6379/15 pytest -q
-    PAYMENT_WEBHOOK_SECRET=... python simulator.py --base http://localhost:8000 --orders 200 --riders 100
+Login endpoint: `POST /api/auth/login`
 
-## Deploy on Render
-1. Create a PostgreSQL database (for example on Neon) and a Redis instance (Render Key Value or
-   Redis Cloud), ideally in the same region as the web service. Use the `noeviction` policy.
-2. In Render choose New → Blueprint, pick this repo and fill in the variables.
-3. Check `/health`, `/docs`, then run the simulator against the live URL.
+## API Endpoints
 
-The dispatch worker runs inside the web process so one service is enough. A free web service that
-sleeps when idle also stops the worker, so use a plan that stays awake or an uptime pinger.
-The worker polls Redis every second, so avoid Redis plans with small command quotas.
-Run a single web process: each process with RUN_WORKER=true starts its own worker.
+| Method and path | Purpose |
+|---|---|
+| POST `/api/auth/register` | Register an account |
+| POST `/api/auth/login` | Login |
+| POST `/api/eval/actors` | Create evaluation actors (when enabled) |
+| POST `/api/orders` | Create an order (requires Idempotency-Key) |
+| POST `/api/orders/{id}/status` | Update order status |
+| GET `/api/orders/{id}` | Get order details |
+| GET `/api/orders/{id}/track` | Track an order using SSE |
+| POST `/api/riders/{id}/location` | Update rider location |
+| GET `/api/riders/{id}/offers` | Get rider offers |
+| POST `/api/riders/{id}/offers/{offerId}/accept` | Accept a rider offer |
+| POST `/api/payments/webhook` | Process signed payment webhooks |
+| POST `/api/support/ask` | Ask order-related support questions |
+| GET `/api/ops/delays` | View operational delay reports |
 
-## Feature status
-| Item | Status |
-| --- | --- |
-| M1 auth, roles, validation, errors | Working, tested locally |
-| M2 state machine, idempotency | Working, tested locally |
-| M3 Redis GEO, 60 s offline | Working, tested locally |
-| M4 dispatch, 30 s expiry, capacity | Working, tested locally |
-| M5 SSE tracking and ETA | Working; ETA is a straight-line estimate, no road or traffic data |
-| M6 signed webhook | Working, tested locally |
-| M7 support and delay classes | Rule-based path tested. Model tool selection tested only with a mocked reply |
-| G1 race tests, G2 simulator | Done |
-| Bonus: rate limiting | Login, register and support only |
-| Bonus: batching, surge | Not implemented (capacity 2 does not plan a shared route) |
-| Render deployment | Configuration provided, not yet deployed or tested |
+Errors use a consistent structure:
 
-Known limits: tables are created at startup (no migrations); rider accounts cannot be deactivated
-before their 7-day token expires.
+```json
+{
+  "error": {
+    "code": "ERROR_CODE",
+    "message": "Error description",
+    "details": {}
+  }
+}
+```
 
-## AI usage log
-| Date | Tool | Used for |
-| --- | --- | --- |
-| 27 Dec 2026 | Claude (Anthropic) | Design, code, tests, simulator and docs from the official problem statement; tests run in Claude's sandbox |
+## Order Status Rules
+
+The order state flow is:
+
+`PLACED → ACCEPTED → READY → PICKED_UP → DELIVERED`
+
+- Payment must succeed before an order is accepted.
+- The restaurant updates ACCEPTED and READY.
+- The assigned rider updates PICKED_UP and DELIVERED.
+- Cancellation is restricted according to the order state and user role.
+- Cancelled paid orders are flagged as `refund_required`; an actual refund is not initiated.
+
+## Payment Webhook
+
+The payment webhook verifies the `X-Signature` header using HMAC-SHA256.
+
+- Duplicate event IDs are handled idempotently.
+- Repeated events with the same body do not change the order again.
+- Reusing an event ID with a different body returns a conflict.
+- Timestamps outside the allowed 300-second window are rejected.
+
+## Live Tracking
+
+The endpoint `GET /api/orders/{id}/track` provides Server-Sent Events (SSE).
+
+It sends order status, rider ID, rider location, and estimated delivery time. The stream closes after delivery or cancellation.
+
+ETA is currently a straight-line estimate and does not use road or traffic data.
+
+## Tests and Simulator
+
+Tests use separate database and Redis configurations. They can flush the Redis database, so use disposable test instances.
+
+```bash
+createdb tomato_test
+TEST_DATABASE_URL=postgresql://... TEST_REDIS_URL=redis://localhost:6379/15 pytest -q
+```
+
+Run the dispatch simulator:
+
+```bash
+PAYMENT_WEBHOOK_SECRET=... python simulator.py --base http://localhost:8000 --orders 200 --riders 100
+```
+
+## Deployment on Render
+
+The backend is deployed on Render.
+
+- Backend service: https://tomato-live-drah.onrender.com
+- Health endpoint: `/health`
+- API documentation: `/docs`
+
+The application uses PostgreSQL for persistent data and Redis for location and dispatch operations.
+
+The dispatch worker runs inside the API process when `RUN_WORKER=true`. Run a single web process with this configuration to avoid starting multiple workers.
+
+Free hosting services may sleep when idle, which can interrupt background processing until the service wakes up.
+
+## Feature Status
+
+| Feature | Status |
+|---|---|
+| M1 Authentication, roles, validation, errors | Tested locally |
+| M2 State machine and idempotency | Tested locally |
+| M3 Redis GEO and rider offline detection | Tested locally |
+| M4 Dispatch, offer expiry, capacity handling | Tested locally |
+| M5 SSE tracking and ETA | Implemented; live full-flow verification pending |
+| M6 Signed payment webhook | Tested locally |
+| M7 Support and delay classification | Rule-based path tested; model tool selection tested with mocked reply |
+| G1 Dispatch race tests | Implemented |
+| G2 Order simulator | Implemented |
+| Bonus rate limiting | Login, register, and support |
+| Bonus batching and surge | Not implemented |
+| Render deployment | Deployed; health check verified |
+
+**Live verification completed:** `/health` returns `{"status":"ok"}` and `/docs` is accessible.
+
+**Pending verification:** Complete live order-to-delivery flow, including payment, rider assignment, acceptance, tracking, and delivery.
+
+## Known Limitations
+
+- Database tables are created at application startup; migrations are not yet implemented.
+- Rider accounts cannot be deactivated before their seven-day token expires.
+- ETA does not use road-network or traffic information.
+- Cancelled paid orders are flagged for refunds, but refunds are not actually processed.
+
+## AI Usage Log
+
+| Date | Tool | Usage |
+|---|---|---|
+| 27 Dec 2026 | Claude (Anthropic) | Backend design, code, tests, simulator, and documentation |
+| 27 Dec 2026 | ChatGPT | Frontend assistance, deployment troubleshooting, CORS guidance, and README improvements |
+
+AI tools assisted development. The project owner is responsible for understanding, testing, and explaining the implementation.
